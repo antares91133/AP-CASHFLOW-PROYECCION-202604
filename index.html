@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANDORPEL · Dashboard Cashflow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --navy:#0f172a;--navy2:#1e293b;--navy3:#334155;
+  --accent:#2563eb;--accent2:#3b82f6;--accent-light:#dbeafe;
+  --green:#059669;--green-light:#d1fae5;
+  --red:#dc2626;--red-light:#fee2e2;
+  --amber:#d97706;--amber-light:#fef3c7;
+  --purple:#7c3aed;--purple-light:#ede9fe;
+  --bg:#f8fafc;--surface:#ffffff;--border:#e2e8f0;--border2:#cbd5e1;
+  --txt:#0f172a;--txt2:#475569;--txt3:#94a3b8;
+  --radius:12px;--radius-sm:8px;
+  --shadow:0 1px 3px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.04);
+  --shadow-lg:0 8px 30px rgba(0,0,0,.10);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;font-size:14px;line-height:1.5}
+/* HEADER */
+.hdr{background:var(--navy);color:#fff;padding:0 28px;display:flex;align-items:center;gap:20px;height:64px;position:sticky;top:0;z-index:100;box-shadow:0 2px 20px rgba(0,0,0,.3)}
+.hdr-brand{font-family:'DM Serif Display',serif;font-size:22px;letter-spacing:.5px;white-space:nowrap}
+.hdr-sub{font-size:11px;color:#94a3b8;white-space:nowrap;flex:1}
+.hdr-status{display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8}
+.dot{width:8px;height:8px;border-radius:50%;background:#10b981;animation:pulse 2s infinite}
+.dot.amber{background:#f59e0b}
+.dot.red{background:#ef4444;animation:none}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.btn-refresh{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background .2s}
+.btn-refresh:hover{background:var(--accent2)}
+/* TABS */
+.tabs-bar{background:var(--surface);border-bottom:2px solid var(--border);padding:0 28px;display:flex;gap:0;position:sticky;top:64px;z-index:99;overflow-x:auto}
+.tabs-bar::-webkit-scrollbar{height:3px}.tabs-bar::-webkit-scrollbar-thumb{background:var(--border2)}
+.tab-btn{padding:14px 20px;font-size:13px;font-weight:500;color:var(--txt3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:all .18s;letter-spacing:.3px}
+.tab-btn:hover{color:var(--txt)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+/* CONTENT */
+.tab-content{display:none;padding:28px;max-width:1600px;margin:0 auto}
+.tab-content.active{display:block}
+/* KPI GRID */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-bottom:28px}
+.kpi{background:var(--surface);border-radius:var(--radius);padding:20px;border:1px solid var(--border);box-shadow:var(--shadow)}
+.kpi-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--txt3);margin-bottom:6px}
+.kpi-val{font-family:'IBM Plex Mono',monospace;font-size:22px;font-weight:600;color:var(--txt);line-height:1.2}
+.kpi-val.neg{color:var(--red)}
+.kpi-val.pos{color:var(--green)}
+.kpi-sub{font-size:11px;color:var(--txt3);margin-top:4px}
+.kpi-badge{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px;margin-top:6px}
+.badge-red{background:var(--red-light);color:var(--red)}
+.badge-green{background:var(--green-light);color:var(--green)}
+.badge-amber{background:var(--amber-light);color:var(--amber)}
+/* CHART GRID */
+.chart-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-bottom:28px}
+.chart-grid.fw{grid-template-columns:1fr}
+.chart-grid.three{grid-template-columns:repeat(3,1fr)}
+.chart-box{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);box-shadow:var(--shadow);padding:20px}
+.chart-box.fw{grid-column:1/-1}
+.chart-title{font-size:13px;font-weight:600;color:var(--txt2);margin-bottom:16px;text-transform:uppercase;letter-spacing:.5px}
+.chart-wrap{position:relative;height:260px}
+.chart-wrap.tall{height:320px}
+.chart-wrap.sm{height:200px}
+/* TABLES */
+.tbl-box{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);box-shadow:var(--shadow);margin-bottom:20px;overflow:hidden}
+.tbl-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.tbl-title{font-size:13px;font-weight:600;color:var(--txt);letter-spacing:.3px}
+.tbl-scroll{max-height:380px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{padding:10px 14px;text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--txt3);background:var(--bg);border-bottom:1px solid var(--border);position:sticky;top:0}
+thead th.r{text-align:right}
+tbody td{padding:9px 14px;border-bottom:1px solid var(--border);color:var(--txt)}
+tbody td.r{text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12px}
+tbody td.mono{font-family:'IBM Plex Mono',monospace;font-size:12px}
+tbody tr:hover{background:#f8fafc}
+tbody tr:last-child td{border-bottom:none}
+tfoot td{padding:10px 14px;font-weight:600;border-top:2px solid var(--border);background:var(--bg);font-family:'IBM Plex Mono',monospace;font-size:12px}
+tfoot td.r{text-align:right}
+.tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px}
+.tag-icbc{background:#dbeafe;color:#1d4ed8}
+.tag-prov{background:#d1fae5;color:#065f46}
+.tag-red{background:var(--red-light);color:var(--red)}
+.dist-bar{background:#e2e8f0;border-radius:4px;height:6px;overflow:hidden;min-width:60px}
+.dist-fill{background:var(--accent);height:100%;border-radius:4px;transition:width .4s}
+.overdue{background:#fff1f2}
+/* SCENARIO LEGEND */
+.sc-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.sc-item{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;padding:4px 10px;border-radius:20px;border:1px solid var(--border)}
+.sc-item:hover{background:var(--bg)}
+.sc-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+/* DRAG OVERLAY */
+#drag-overlay{display:none;position:fixed;inset:0;background:rgba(37,99,235,.85);z-index:999;align-items:center;justify-content:center;flex-direction:column;gap:16px;color:#fff;font-size:24px;font-weight:600}
+#drag-overlay.show{display:flex}
+#drag-overlay .icon{font-size:56px}
+/* SECTION DIVIDER */
+.section-title{font-family:'DM Serif Display',serif;font-size:17px;color:var(--txt);margin:24px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+/* CAT COLOR DOTS */
+.cat-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;flex-shrink:0}
+/* RESPONSIVE */
+@media(max-width:768px){
+  .chart-grid{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,1fr)}
+  .tab-content{padding:16px}
+  .hdr{padding:0 16px}
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-brand">ANDORPEL</div>
+  <div class="hdr-sub">DASHBOARD PROYECCIÓN CASHFLOW · Panel de control en tiempo real · Pulsar «Refrescar datos» o arrastrar .xlsx para actualizar</div>
+  <div class="hdr-status">
+    <div class="dot" id="status-dot"></div>
+    <span id="status-txt">Datos embebidos</span>
+  </div>
+  <button class="btn-refresh" onclick="document.getElementById('file-input').click()">⟳ Refrescar datos</button>
+  <input type="file" id="file-input" accept=".xlsx" style="display:none">
+</header>
+
+<!-- TABS -->
+<nav class="tabs-bar">
+  <button class="tab-btn active" onclick="showTab(0,this)">CASHFLOW OPERATIVO</button>
+  <button class="tab-btn" onclick="showTab(1,this)">CHEQUES ENTREGADOS</button>
+  <button class="tab-btn" onclick="showTab(2,this)">PAGOS PREVISTOS</button>
+  <button class="tab-btn" onclick="showTab(3,this)">ESCENARIOS DE INGRESO</button>
+  <button class="tab-btn" onclick="showTab(4,this)">PROYECCIÓN EXTENDIDA</button>
+  <button class="tab-btn" onclick="showTab(5,this)">EGRESOS</button>
+</nav>
+
+<!-- DRAG OVERLAY -->
+<div id="drag-overlay">
+  <div class="icon">📂</div>
+  <div>Soltar archivo .xlsx aquí</div>
+</div>
+
+<!-- TAB 0: CASHFLOW OPERATIVO -->
+<div class="tab-content active" id="tab-0">
+  <div class="kpi-grid" id="kpi-0"></div>
+  <div class="chart-grid">
+    <div class="chart-box fw"><div class="chart-title">Evolución de Saldo Semanal</div><div class="chart-wrap tall"><canvas id="ch-saldo"></canvas></div></div>
+    <div class="chart-box"><div class="chart-title">Ingresos vs Egresos Semanales</div><div class="chart-wrap"><canvas id="ch-ingveg"></canvas></div></div>
+    <div class="chart-box"><div class="chart-title">Desglose de Gastos por Categoría</div><div class="chart-wrap"><canvas id="ch-donut"></canvas></div></div>
+    <div class="chart-box fw"><div class="chart-title">Saldos por Banco</div><div class="chart-wrap"><canvas id="ch-bancos"></canvas></div></div>
+  </div>
+</div>
+
+<!-- TAB 1: CHEQUES -->
+<div class="tab-content" id="tab-1">
+  <div class="kpi-grid" id="kpi-1"></div>
+  <div class="chart-grid">
+    <div class="chart-box"><div class="chart-title">Débitos Semanales por Banco</div><div class="chart-wrap"><canvas id="ch-chq-bar"></canvas></div></div>
+    <div class="chart-box"><div class="chart-title">Concentración por Acreedor (ARS)</div><div class="chart-wrap"><canvas id="ch-chq-acr"></canvas></div></div>
+    <div class="chart-box fw"><div class="chart-title">Timeline de Vencimientos de Cheques</div><div class="chart-wrap tall"><canvas id="ch-chq-time"></canvas></div></div>
+  </div>
+  <div class="section-title">🏦 Banco ICBC — Cheques Pendientes de Débito</div>
+  <div class="tbl-box"><div class="tbl-scroll"><table id="tbl-icbc"></table></div></div>
+  <div class="section-title">🏦 Banco Provincia — Cheques Pendientes de Débito</div>
+  <div class="tbl-box"><div class="tbl-scroll"><table id="tbl-bapro"></table></div></div>
+  <div class="section-title">📊 Resumen Semanal Consolidado</div>
+  <div class="tbl-box"><div class="tbl-scroll"><table id="tbl-chq-sum"></table></div></div>
+</div>
+
+<!-- TAB 2: PAGOS PREVISTOS -->
+<div class="tab-content" id="tab-2">
+  <div class="kpi-grid" id="kpi-2"></div>
+  <div class="chart-grid">
+    <div class="chart-box"><div class="chart-title">Distribución por Categoría</div><div class="chart-wrap"><canvas id="ch-pp-donut"></canvas></div></div>
+    <div class="chart-box"><div class="chart-title">Desglose de Proveedores</div><div class="chart-wrap"><canvas id="ch-pp-prov"></canvas></div></div>
+    <div class="chart-box fw"><div class="chart-title">Pagos Previstos por Semana (por Categoría)</div><div class="chart-wrap tall"><canvas id="ch-pp-stack"></canvas></div></div>
+  </div>
+  <div class="section-title">📋 Resumen por Categoría</div>
+  <div class="tbl-box"><div class="tbl-scroll"><table id="tbl-pp-cat"></table></div></div>
+  <div class="section-title">📄 Desglose Detallado de Pagos</div>
+  <div class="tbl-box"><div class="tbl-scroll"><table id="tbl-pp-det"></table></div></div>
+</div>
+
+<!-- TAB 3: ESCENARIOS -->
+<div class="tab-content" id="tab-3">
+  <div class="chart-grid">
+    <div class="chart-box fw"><div class="chart-title">Proyección de Saldo por Escenario</div><div class="chart-wrap tall"><canvas id="ch-esc-line"></canvas></div><div class="sc-legend" id="sc-legend"></div></div>
+    <div class="chart-box fw"><div class="chart-title">Ingreso Semanal Promedio por Escenario</div><div class="chart-wrap sm"><canvas id="ch-esc-bar"></canvas></div></div>
+  </div>
+  <div class="section-title">📊 Comparativa de Escenarios</div>
+  <div class="tbl-box"><table id="tbl-esc"></table></div>
+</div>
+
+<!-- TAB 4: PROYECCIÓN EXTENDIDA -->
+<div class="tab-content" id="tab-4">
+  <div class="chart-grid">
+    <div class="chart-box fw"><div class="chart-title">Modelo Matemático de Proyección</div><div class="chart-wrap tall"><canvas id="ch-modelo"></canvas></div></div>
+    <div class="chart-box fw"><div class="chart-title">Real vs Modelo</div><div class="chart-wrap"><canvas id="ch-real-vs-modelo"></canvas></div></div>
+    <div class="chart-box fw"><div class="chart-title">Modelo vs Escenarios de Ingreso</div><div class="chart-wrap tall"><canvas id="ch-modelo-esc"></canvas></div></div>
+  </div>
+</div>
+
+<!-- TAB 5: EGRESOS -->
+<div class="tab-content" id="tab-5">
+  <div class="chart-grid">
+    <div class="chart-box fw"><div class="chart-title">Promedio Semanal por Categoría de Egreso (ARS)</div><div class="chart-wrap tall"><canvas id="ch-eg-bar"></canvas></div></div>
+  </div>
+  <div class="section-title">📋 Detalle por Categoría de Egreso</div>
+  <div class="tbl-box"><table id="tbl-egresos"></table></div>
+</div>
+
+<script>
+// ─── HELPERS ────────────────────────────────────────────────
+const fA=(n)=>{if(n===null||n===undefined||isNaN(n))return'$0';const neg=n<0;const s=Math.round(Math.abs(n)).toLocaleString('es-AR');return(neg?'-':'')+'$'+s};
+const fF=(n)=>{const s=Math.abs(Math.round(n)).toLocaleString('es-AR');return(n<0?'-':'')+'$'+s};
+const fD=(s)=>{if(!s)return'';const d=new Date(s+'T00:00:00');return d.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'})};
+const fW=(i,dates)=>{if(!dates||i>=dates.length)return`Sem ${i+1}`;const d=new Date(dates[i]+'T00:00:00');return d.toLocaleDateString('es-AR',{day:'2-digit',month:'short'})};
+const TODAY=new Date(); TODAY.setHours(0,0,0,0);
+
+function parseFechaChq(desc){
+  // "DD/MM" at start of desc → 2026
+  const m=desc.match(/^(\d{1,2})\/(\d{2})/);
+  if(!m)return null;
+  const d=parseInt(m[1]),mo=parseInt(m[2])-1;
+  const yr=2026;
+  return new Date(yr,mo,d);
+}
+
+function classifyPayment(desc,bank){
+  const d=(desc||'').toUpperCase();
+  const b=(bank||'').toUpperCase();
+  if(d.includes('VALENTINA'))return'Valentina (Personal)';
+  if(d.includes('ALQUILER'))return'Alquiler Vivienda';
+  if(d.includes('EXPENSAS'))return'Expensas';
+  if(d.includes('EDENOR'))return'Servicios (Electricidad)';
+  if(d.includes('CABLEVISIÓN')||d.includes('CABLEVISION'))return'Servicios (TV/Internet)';
+  if(d.includes('NATURGY'))return'Servicios (Gas)';
+  if(d.includes('TSG'))return'Tasas Municipales';
+  if(d.includes('SAIZ')||d.includes('ROLANPLAST')||d.includes('CORRUGADO')||d.includes('ARTEPLAST')||d.includes('NARDONE')||d.includes('EMBAL')||d.includes('3 PACK')||d.includes('LLAVANERAS')||d.includes('LLAVANERES'))return'Proveedores';
+  if(b.includes('PREVISIÓN')||b.includes('PREVISION'))return'Proveedores';
+  if(d.includes('USD'))return'Tarjetas USD';
+  if(d.includes('VISA')||d.includes('MASTER')||d.includes('MC')||d.includes('MAS ')||d.includes('MC ')||d.includes(' VIS'))return'Tarjetas ARS';
+  return'Otros';
+}
+
+// ─── CAT COLORS ─────────────────────────────────────────────
+const CAT_COLORS={
+  'Proveedores':'#2563eb','Alquiler Vivienda':'#7c3aed','Valentina (Personal)':'#db2777',
+  'Tarjetas ARS':'#ea580c','Expensas':'#0891b2','Servicios (Electricidad)':'#ca8a04',
+  'Tarjetas USD':'#dc2626','Servicios (TV/Internet)':'#16a34a','Tasas Municipales':'#64748b',
+  'Servicios (Gas)':'#78716c','Otros':'#94a3b8'
+};
+const EXPENSE_COLORS=['#2563eb','#7c3aed','#db2777','#ea580c','#0891b2','#ca8a04','#dc2626','#16a34a','#64748b','#78716c','#94a3b8','#0f172a','#059669','#b45309','#1d4ed8','#be123c','#0369a1','#15803d'];
+
+const SCENARIOS=[
+  {label:'Base',pct:0,color:'#2563eb'},
+  {label:'+5%',pct:.05,color:'#7c3aed'},
+  {label:'+10%',pct:.10,color:'#059669'},
+  {label:'+15%',pct:.15,color:'#d97706'},
+  {label:'+20%',pct:.20,color:'#dc2626'},
+  {label:'+30%',pct:.30,color:'#0891b2'},
+];
+
+// ─── STATE ────────────────────────────────────────────────
+let D={};
+const charts={};
+function destroyAll(){Object.keys(charts).forEach(k=>{if(charts[k]){charts[k].destroy();delete charts[k]}})}
+
+// ─── COMPUTE SCENARIOS ────────────────────────────────────
+function computeScenarios(D){
+  D.scenarios={};
+  SCENARIOS.forEach(sc=>{
+    const saldos=[];
+    let running=D.saldoRemanente[0]||0;
+    for(let i=0;i<D.numWeeks;i++){
+      const ing=D.ingresoVentas[i]*(1+sc.pct);
+      const eg=D.totalEgresos[i]||0;
+      running+=ing-eg;
+      saldos.push(running);
+    }
+    D.scenarios[sc.label]=saldos;
+  });
+}
+
+// ─── PARSE WORKBOOK ──────────────────────────────────────
+function parseWorkbook(wb){
+  const ws=wb.Sheets['CASHFLOW'];
+  if(!ws){alert('No se encontró hoja CASHFLOW');return null}
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+  function gvn(v){
+    if(v===null||v===undefined)return 0;
+    if(v instanceof Date)return 0;
+    if(typeof v==='object'&&v.t)return 0;
+    const n=parseFloat(v);
+    if(isNaN(n))return 0;
+    if(Math.abs(n)>=1e11)return 0;
+    return n;
+  }
+  function isDate(v){return v instanceof Date||(typeof v==='number'&&v>40000&&v<60000)}
+  // Find date row (rows 3-6)
+  let dateRow=-1;
+  for(let r=2;r<=5;r++){
+    const row=rows[r]||[];
+    let cnt=0;
+    for(let c=1;c<30;c++){if(isDate(row[c]))cnt++}
+    if(cnt>dateRow_cnt){dateRow=r;dateRow_cnt=cnt}
+  }
+  let dateRow_cnt=0;dateRow=-1;
+  for(let r=2;r<=5;r++){
+    const row=rows[r]||[];let cnt=0;
+    for(let c=1;c<30;c++){if(isDate(row[c]))cnt++}
+    if(cnt>dateRow_cnt){dateRow_cnt=cnt;dateRow=r}
+  }
+  if(dateRow<0)dateRow=3;
+  const dateRowData=rows[dateRow]||[];
+  const dates=[];
+  for(let c=1;c<35;c++){
+    const v=dateRowData[c];
+    if(!isDate(v))break;
+    let d;
+    if(v instanceof Date)d=v;
+    else d=new Date(Math.round((v-25569)*86400000));
+    dates.push(d.toISOString().split('T')[0]);
+  }
+  const nw=dates.length;
+  if(nw<1)return null;
+  function getRow(r){return(rows[r]||[]).slice(1,nw+1).map(gvn)}
+  // Build label map
+  const labelMap={};
+  for(let r=0;r<70;r++){const lbl=(rows[r]||[])[0];if(lbl&&typeof lbl==='string')labelMap[lbl.substring(0,12).trim().toUpperCase()]=r}
+  const nd={
+    dates,numWeeks:nw,
+    saldoInicio:getRow(15),saldoFin:getRow(24),
+    saldoRemanente:getRow(28),ingresoVentas:getRow(29),
+    cajaMedia:getRow(7),supervielle:getRow(17),
+    icbc:getRow(18),bapro:getRow(19),saldoPostPagos:getRow(64),
+    bancosVenc:getRow(52),pagosEfectivo:getRow(54),
+  };
+  // Expenses
+  const expenseRowMap={
+    'Alquiler Gaona':31,'AFIP IVA':32,'AFIP Autónomos':33,'Seg. Fed. Patronal':34,
+    'Sistema Gestión':35,'Contaduría':37,'ARCA Plan Pagos':38,'Teléfono Fijo':39,
+    'Móviles':40,'Electricidad':41,'Medicus':42,'Sueldos y Salarios':43,
+    'Cargas Sociales':44,'Seguro Vehículos':46,'Seg. & Higiene':47,'IIBB':48,
+    'Préstamo BAPRO':49,'Gastos Bancarios':50
+  };
+  nd.expenses={};nd.catTotals={};
+  for(const[nm,r] of Object.entries(expenseRowMap)){
+    const vals=getRow(r);nd.expenses[nm]=vals;nd.catTotals[nm]=vals.reduce((a,b)=>a+b,0);
+  }
+  nd.totalEgresos=[];
+  for(let i=0;i<nw;i++){
+    nd.totalEgresos.push(Object.values(nd.expenses).reduce((s,v)=>s+(v[i]||0),0)+nd.bancosVenc[i]+nd.pagosEfectivo[i]);
+  }
+  // Modelo
+  nd.modeloVals=getRow(65);
+  nd.modeloDates=[];
+  const r68=rows[67]||[];
+  for(let c=1;c<nw+15;c++){const v=r68[c];if(isDate(v)){let d=v instanceof Date?v:new Date(Math.round((v-25569)*86400000));nd.modeloDates.push(d.toISOString().split('T')[0])}}
+  // ICBC Cheques
+  nd.icbcItems=[];nd.icbcWeekly=new Array(nw).fill(0);
+  for(let r=205;r<253;r+=3){
+    const arow=rows[r]||[],drow=rows[r+1]||[],crow=rows[r+2]||[];
+    for(let c=0;c<30;c++){
+      const a=gvn(arow[c]),desc=drow[c],cred=crow[c];
+      if(a>0&&desc&&typeof desc==='string'&&desc.includes('/')){
+        nd.icbcItems.push({amount:a,desc:String(desc),creditor:String(cred||'')});
+      }
+    }
+  }
+  nd.icbcWeekly=getRow(255);
+  nd.baproItems=[];nd.baproWeekly=getRow(309);
+  for(let r=262;r<308;r+=3){
+    const arow=rows[r]||[],drow=rows[r+1]||[],crow=rows[r+2]||[];
+    for(let c=0;c<30;c++){
+      const a=gvn(arow[c]),desc=drow[c],cred=crow[c];
+      if(a>0&&desc&&typeof desc==='string'&&desc.includes('/')){
+        nd.baproItems.push({amount:a,desc:String(desc),creditor:String(cred||'')});
+      }
+    }
+  }
+  // PP Items
+  nd.ppItems=[];
+  function parsePPTriplets(startR,endR){
+    for(let r=startR;r<=endR-2;r+=3){
+      const arow=rows[r]||[],drow=rows[r+1]||[],brow=rows[r+2]||[];
+      for(let c=0;c<30;c++){
+        const a=gvn(arow[c]),desc=drow[c],bank=brow[c];
+        if(a>0&&desc&&typeof desc==='string'&&desc.length>2&&!(desc instanceof Date)){
+          nd.ppItems.push({amount:a,desc:String(desc),bank:String(bank||''),weekIdx:c-1});
+        }
+      }
+    }
+  }
+  parsePPTriplets(70,100);parsePPTriplets(115,129);
+  const r110=rows[109]||[],r111=rows[110]||[],r112=rows[111]||[];
+  for(let c=0;c<30;c++){
+    const a=gvn(r110[c]),desc=r111[c],bank=r112[c];
+    if(a>0&&desc&&typeof desc==='string'&&desc.length>2&&!(desc instanceof Date)){
+      nd.ppItems.push({amount:a,desc:String(desc),bank:String(bank||''),weekIdx:c-1});
+    }
+  }
+  computeScenarios(nd);
+  return nd;
+}
+
+// ─── RENDER ──────────────────────────────────────────────
+function render(){
+  destroyAll();
+  renderTab0();renderTab1();renderTab2();renderTab3();renderTab4();renderTab5();
+}
+
+// ── TAB 0: CASHFLOW OPERATIVO ────────────────────────────
+function renderTab0(){
+  const labels=D.dates.map((_,i)=>fW(i,D.dates));
+  const saldo0=D.saldoPostPagos[0]||0;
+  const ing0=D.ingresoVentas[0]||0;
+  const eg1=D.totalEgresos[1]||0;
+  // Runway: weeks until saldo < 0 from current
+  let runway=0;for(let i=0;i<D.numWeeks;i++){if(D.saldoPostPagos[i]<0)break;runway++}
+  document.getElementById('kpi-0').innerHTML=`
+    <div class="kpi"><div class="kpi-label">Saldo Consolidado Actual</div><div class="kpi-val ${saldo0<0?'neg':'pos'}">${fA(saldo0)}</div><div class="kpi-sub">Todos los bancos · Semana 1</div></div>
+    <div class="kpi"><div class="kpi-label">Ingreso Estimado S.1</div><div class="kpi-val">${fA(ing0)}</div><div class="kpi-sub">Por ventas</div></div>
+    <div class="kpi"><div class="kpi-label">Total Egresos S.2</div><div class="kpi-val neg">${fA(eg1)}</div><div class="kpi-sub">Próxima semana</div></div>
+    <div class="kpi"><div class="kpi-label">Runway</div><div class="kpi-val ${runway<4?'neg':runway<8?'':''}">${runway} sem</div><div class="kpi-sub">Semanas con saldo positivo</div><span class="kpi-badge ${runway<4?'badge-red':runway<8?'badge-amber':'badge-green'}">${runway<4?'CRÍTICO':runway<8?'PRECAUCIÓN':'OK'}</span></div>
+  `;
+  // Saldo chart
+  charts['saldo']=new Chart(document.getElementById('ch-saldo'),{type:'line',data:{labels,datasets:[
+    {label:'Saldo Post-Pagos',data:D.saldoPostPagos,borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.08)',fill:true,tension:.35,pointRadius:3},
+    {label:'Saldo Bancario Fin',data:D.saldoFin,borderColor:'#7c3aed',backgroundColor:'transparent',tension:.35,pointRadius:3,borderDash:[6,3]},
+  ]},options:chartOpts({y:{grid:{color:'#f1f5f9'},ticks:{callback:v=>fA(v)}},tooltip:true})});
+  // Ingresos vs Egresos
+  charts['ingveg']=new Chart(document.getElementById('ch-ingveg'),{type:'bar',data:{labels,datasets:[
+    {label:'Ingresos',data:D.ingresoVentas,backgroundColor:'rgba(5,150,105,.7)',borderRadius:4},
+    {label:'Egresos',data:D.totalEgresos,backgroundColor:'rgba(220,38,38,.7)',borderRadius:4},
+  ]},options:chartOpts({y:{ticks:{callback:v=>fA(v)}}})});
+  // Donut
+  const catNames=Object.keys(D.catTotals).filter(k=>D.catTotals[k]>0).sort((a,b)=>D.catTotals[b]-D.catTotals[a]);
+  charts['donut']=new Chart(document.getElementById('ch-donut'),{type:'doughnut',data:{labels:catNames,datasets:[{data:catNames.map(k=>D.catTotals[k]),backgroundColor:EXPENSE_COLORS,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:11},boxWidth:12}},tooltip:{callbacks:{label:c=>`${c.label}: ${fA(c.raw)}`}}}}});
+  // Saldos por banco
+  charts['bancos']=new Chart(document.getElementById('ch-bancos'),{type:'line',data:{labels,datasets:[
+    {label:'Supervielle',data:D.supervielle,borderColor:'#2563eb',backgroundColor:'transparent',tension:.3,pointRadius:3},
+    {label:'ICBC',data:D.icbc,borderColor:'#dc2626',backgroundColor:'transparent',tension:.3,pointRadius:3},
+    {label:'BAPRO',data:D.bapro,borderColor:'#059669',backgroundColor:'transparent',tension:.3,pointRadius:3},
+  ]},options:chartOpts({y:{ticks:{callback:v=>fA(v)}}})});
+}
+
+// ── TAB 1: CHEQUES ───────────────────────────────────────
+function renderTab1(){
+  const allItems=[...(D.icbcItems||[]).map(x=>({...x,bank:'ICBC'})),...(D.baproItems||[]).map(x=>({...x,bank:'Provincia'}))];
+  const totalICBC=(D.icbcWeekly||[]).reduce((a,b)=>a+b,0);
+  const totalBAPRO=(D.baproWeekly||[]).reduce((a,b)=>a+b,0);
+  const totalAll=totalICBC+totalBAPRO;
+  // Next vencimiento
+  const sorted=[...(D.icbcItems||[])].map(x=>({...x,date:parseFechaChq(x.desc)})).filter(x=>x.date&&x.date>TODAY).sort((a,b)=>a.date-b.date);
+  const next=sorted[0];
+  document.getElementById('kpi-1').innerHTML=`
+    <div class="kpi"><div class="kpi-label">Total Cheques Pendientes</div><div class="kpi-val neg">${fA(totalAll)}</div><div class="kpi-sub">${allItems.length} cheques</div></div>
+    <div class="kpi"><div class="kpi-label">Banco ICBC</div><div class="kpi-val neg">${fA(totalICBC)}</div><div class="kpi-sub">${(D.icbcItems||[]).length} cheques</div></div>
+    <div class="kpi"><div class="kpi-label">Banco Provincia</div><div class="kpi-val">${fA(totalBAPRO)}</div><div class="kpi-sub">${(D.baproItems||[]).length} cheques</div></div>
+    <div class="kpi"><div class="kpi-label">Próximo Vencimiento</div><div class="kpi-val ${next?'neg':'pos'}">${next?fA(next.amount):'—'}</div><div class="kpi-sub">${next?`${next.date.toLocaleDateString('es-AR')} · ${next.creditor}`:'Sin vencimientos próximos'}</div></div>
+  `;
+  const labels=D.dates.map((_,i)=>fW(i,D.dates));
+  // Bar chart
+  charts['chq-bar']=new Chart(document.getElementById('ch-chq-bar'),{type:'bar',data:{labels,datasets:[
+    {label:'ICBC',data:D.icbcWeekly||[],backgroundColor:'rgba(37,99,235,.8)',borderRadius:4},
+    {label:'Provincia',data:D.baproWeekly||[],backgroundColor:'rgba(5,150,105,.8)',borderRadius:4},
+  ]},options:{...chartOpts({y:{ticks:{callback:v=>fA(v)}}}),scales:{...chartOpts({y:{ticks:{callback:v=>fA(v)}}}).scales,x:{stacked:true},y:{stacked:true,ticks:{callback:v=>fA(v)}}}}});
+  // Acreedor
+  const acrMap={};allItems.forEach(x=>{const k=x.creditor||'S/D';acrMap[k]=(acrMap[k]||0)+x.amount});
+  const acrSorted=Object.entries(acrMap).sort((a,b)=>b[1]-a[1]);
+  charts['chq-acr']=new Chart(document.getElementById('ch-chq-acr'),{type:'bar',data:{labels:acrSorted.map(x=>x[0]),datasets:[{label:'Monto',data:acrSorted.map(x=>x[1]),backgroundColor:'rgba(37,99,235,.7)',borderRadius:4}]},options:{...chartOpts({y:{ticks:{callback:v=>fA(v)}}}),indexAxis:'y'}});
+  // Timeline scatter
+  const scatterData=(D.icbcItems||[]).map(x=>{const d=parseFechaChq(x.desc);return d?{x:d.toISOString().split('T')[0],y:x.amount,label:x.desc,creditor:x.creditor}:null}).filter(Boolean);
+  const scatterBAPRO=(D.baproItems||[]).map(x=>{const d=parseFechaChq(x.desc);return d?{x:d.toISOString().split('T')[0],y:x.amount,label:x.desc,creditor:x.creditor}:null}).filter(Boolean);
+  charts['chq-time']=new Chart(document.getElementById('ch-chq-time'),{type:'scatter',data:{datasets:[
+    {label:'ICBC',data:scatterData,backgroundColor:'rgba(37,99,235,.7)',pointRadius:7},
+    {label:'Provincia',data:scatterBAPRO,backgroundColor:'rgba(5,150,105,.7)',pointRadius:7},
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top'},tooltip:{callbacks:{label:c=>`${c.raw.label} · ${c.raw.creditor} · ${fA(c.raw.y)}`}}},scales:{x:{type:'time',time:{unit:'day',displayFormats:{day:'dd/MM'}},adapters:{date:{locale:'es'}},title:{display:true,text:'Fecha de Débito'}},y:{ticks:{callback:v=>fA(v)},title:{display:true,text:'Importe ARS'}}}}});
+  // ICBC Table
+  buildChqTable('tbl-icbc',D.icbcItems||[],'ICBC');
+  buildChqTable('tbl-bapro',D.baproItems||[],'Provincia');
+  // Summary table
+  const wksData=[];
+  const nw=D.numWeeks;
+  for(let i=0;i<nw;i++){
+    const ic=D.icbcWeekly[i]||0,bp=D.baproWeekly[i]||0;
+    if(ic>0||bp>0)wksData.push({week:fW(i,D.dates),icbc:ic,bapro:bp,total:ic+bp});
+  }
+  const maxTot=Math.max(...wksData.map(x=>x.total),1);
+  let sumHtml=`<table><thead><tr><th>Semana</th><th class="r">ICBC</th><th class="r">Provincia</th><th class="r">Total Semana</th><th>Distribución</th></tr></thead><tbody>`;
+  wksData.forEach(r=>{sumHtml+=`<tr><td>${r.week}</td><td class="r">${fA(r.icbc)}</td><td class="r">${fA(r.bapro)}</td><td class="r" style="font-weight:600">${fA(r.total)}</td><td><div class="dist-bar"><div class="dist-fill" style="width:${Math.round(r.total/maxTot*100)}%"></div></div></td></tr>`});
+  sumHtml+=`</tbody><tfoot><tr><td><b>TOTAL</b></td><td class="r">${fA(totalICBC)}</td><td class="r">${fA(totalBAPRO)}</td><td class="r">${fA(totalAll)}</td><td></td></tr></tfoot></table>`;
+  document.getElementById('tbl-chq-sum').innerHTML=sumHtml;
+}
+
+function buildChqTable(id,items,bankName){
+  const tag=bankName==='ICBC'?'tag-icbc':'tag-prov';
+  const parsed=items.map(x=>({...x,date:parseFechaChq(x.desc)})).sort((a,b)=>(a.date||new Date(9999,0))-(b.date||new Date(9999,0)));
+  const total=parsed.reduce((s,x)=>s+x.amount,0);
+  let h=`<thead><tr><th>Fecha Débito</th><th>Nº Cheque</th><th>Acreedor</th><th class="r">Importe ARS</th><th>Estado</th></tr></thead><tbody>`;
+  parsed.forEach(x=>{
+    const d=x.date;const od=d&&d<TODAY;
+    const dStr=x.desc.match(/^(\d{1,2}\/\d{2})/)?x.desc.match(/^(\d{1,2}\/\d{2})/)[1]+'/'+(d?d.getFullYear():''):'—';
+    const chkMatch=x.desc.match(/[A-Z]+[\d]+$/);const chk=chkMatch?chkMatch[0]:x.desc;
+    h+=`<tr class="${od?'overdue':''}"><td class="mono">${dStr}</td><td class="mono" style="font-size:11px">${chk}</td><td>${x.creditor||'—'}</td><td class="r">${fA(x.amount)}</td><td><span class="tag ${od?'tag-red':tag}">${od?'VENCIDO':bankName}</span></td></tr>`;
+  });
+  h+=`</tbody><tfoot><tr><td colspan="3"><b>TOTAL (${items.length} cheques)</b></td><td class="r">${fA(total)}</td><td></td></tr></tfoot>`;
+  document.getElementById(id).innerHTML=h;
+}
+
+// ── TAB 2: PAGOS PREVISTOS ────────────────────────────────
+function renderTab2(){
+  const items=(D.ppItems||[]).filter(x=>x.weekIdx>=0&&x.weekIdx<D.numWeeks);
+  // Classify
+  const catMap={};const provMap={};
+  items.forEach(x=>{
+    const cat=classifyPayment(x.desc,x.bank);
+    catMap[cat]=(catMap[cat]||0)+x.amount;
+    if(cat==='Proveedores'){const p=x.desc.replace(/^\d+\/\d+\s*/,'').split(' ')[0];provMap[p]=(provMap[p]||0)+x.amount}
+  });
+  const totalPP=Object.values(catMap).reduce((a,b)=>a+b,0);
+  const vivienda=(catMap['Alquiler Vivienda']||0)+(catMap['Expensas']||0);
+  const tarjARS=(catMap['Tarjetas ARS']||0);
+  const proveedores=(catMap['Proveedores']||0);
+  document.getElementById('kpi-2').innerHTML=`
+    <div class="kpi"><div class="kpi-label">Total Pagos Previstos</div><div class="kpi-val neg">${fA(totalPP)}</div><div class="kpi-sub">${items.length} pagos en el período</div></div>
+    <div class="kpi"><div class="kpi-label">Vivienda + Servicios</div><div class="kpi-val neg">${fA(vivienda)}</div><div class="kpi-sub">Alquiler + expensas</div></div>
+    <div class="kpi"><div class="kpi-label">Tarjetas ARS</div><div class="kpi-val neg">${fA(tarjARS)}</div><div class="kpi-sub">Tarjetas en pesos</div></div>
+    <div class="kpi"><div class="kpi-label">Proveedores</div><div class="kpi-val neg">${fA(proveedores)}</div><div class="kpi-sub">${Object.keys(provMap).length} proveedores distintos</div></div>
+  `;
+  // Donut
+  const catSorted=Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
+  charts['pp-donut']=new Chart(document.getElementById('ch-pp-donut'),{type:'doughnut',data:{labels:catSorted.map(x=>x[0]),datasets:[{data:catSorted.map(x=>x[1]),backgroundColor:catSorted.map(x=>CAT_COLORS[x[0]]||'#94a3b8'),borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:10},boxWidth:10}},tooltip:{callbacks:{label:c=>`${c.label}: ${fA(c.raw)}`}}}}});
+  // Proveedores
+  const provSorted=Object.entries(provMap).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  charts['pp-prov']=new Chart(document.getElementById('ch-pp-prov'),{type:'bar',data:{labels:provSorted.map(x=>x[0]),datasets:[{label:'Total ARS',data:provSorted.map(x=>x[1]),backgroundColor:'rgba(37,99,235,.75)',borderRadius:4}]},options:{...chartOpts({y:{ticks:{callback:v=>fA(v)}}}),indexAxis:'y'}});
+  // Stacked bar por semana
+  const cats=Object.keys(catMap);const labels=D.dates.map((_,i)=>fW(i,D.dates));
+  const catByWeek={};cats.forEach(c=>{catByWeek[c]=new Array(D.numWeeks).fill(0)});
+  items.forEach(x=>{const cat=classifyPayment(x.desc,x.bank);if(x.weekIdx>=0&&x.weekIdx<D.numWeeks)catByWeek[cat][x.weekIdx]+=x.amount});
+  const datasets=cats.map((c,i)=>({label:c,data:catByWeek[c],backgroundColor:CAT_COLORS[c]||EXPENSE_COLORS[i%EXPENSE_COLORS.length],borderRadius:2}));
+  charts['pp-stack']=new Chart(document.getElementById('ch-pp-stack'),{type:'bar',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{font:{size:10},boxWidth:10}}},scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>fA(v)}}}}});
+  // Category table
+  const maxCat=Math.max(...Object.values(catMap),1);
+  let catH=`<table><thead><tr><th>Categoría</th><th class="r">Total ARS</th><th class="r">Prom. Semanal</th><th class="r">% del Total</th><th>Distribución</th><th class="r">Sem. Activas</th></tr></thead><tbody>`;
+  catSorted.forEach(([cat,tot])=>{
+    const semAct=catByWeek[cat]?catByWeek[cat].filter(v=>v>0).length:0;
+    catH+=`<tr><td><span class="cat-dot" style="background:${CAT_COLORS[cat]||'#94a3b8'}"></span>${cat}</td><td class="r">${fA(tot)}</td><td class="r">${fA(tot/D.numWeeks)}</td><td class="r">${(tot/totalPP*100).toFixed(1)}%</td><td><div class="dist-bar"><div class="dist-fill" style="width:${Math.round(tot/maxCat*100)}%;background:${CAT_COLORS[cat]||'#2563eb'}"></div></div></td><td class="r">${semAct}</td></tr>`;
+  });
+  catH+=`</tbody><tfoot><tr><td><b>TOTAL</b></td><td class="r">${fA(totalPP)}</td><td class="r">${fA(totalPP/D.numWeeks)}</td><td class="r">100%</td><td></td><td></td></tr></tfoot></table>`;
+  document.getElementById('tbl-pp-cat').innerHTML=catH;
+  // Detailed table
+  const sorted=[...items].sort((a,b)=>a.weekIdx-b.weekIdx);
+  let detH=`<table><thead><tr><th>Semana</th><th>Categoría</th><th>Descripción</th><th>Banco/Origen</th><th class="r">Monto ARS</th></tr></thead><tbody>`;
+  sorted.forEach(x=>{
+    const cat=classifyPayment(x.desc,x.bank);const col=CAT_COLORS[cat]||'#94a3b8';
+    detH+=`<tr><td class="mono">${fW(x.weekIdx,D.dates)}</td><td><span class="cat-dot" style="background:${col}"></span><span style="font-size:11px">${cat}</span></td><td>${x.desc}</td><td style="font-size:11px;color:var(--txt3)">${x.bank}</td><td class="r">${fA(x.amount)}</td></tr>`;
+  });
+  detH+=`</tbody><tfoot><tr><td colspan="4"><b>TOTAL</b></td><td class="r">${fA(totalPP)}</td></tr></tfoot></table>`;
+  document.getElementById('tbl-pp-det').innerHTML=detH;
+}
+
+// ── TAB 3: ESCENARIOS ─────────────────────────────────────
+function renderTab4_3(){
+  const labels=D.dates.map((_,i)=>fW(i,D.dates));
+  const datasets=SCENARIOS.map(sc=>({label:sc.label,data:D.scenarios[sc.label]||[],borderColor:sc.color,backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:2}));
+  datasets.push({label:'Break-Even',data:new Array(D.numWeeks).fill(0),borderColor:'#94a3b8',borderDash:[8,4],pointRadius:0,borderWidth:1.5,backgroundColor:'transparent'});
+  charts['esc-line']=new Chart(document.getElementById('ch-esc-line'),{type:'line',data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fA(c.raw)}`}}},scales:{y:{grid:{color:'#f1f5f9'},ticks:{callback:v=>fA(v)}}}}});
+  // Legend
+  const leg=document.getElementById('sc-legend');
+  leg.innerHTML=SCENARIOS.map((sc,i)=>{
+    const vals=D.scenarios[sc.label]||[];const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+    return `<div class="sc-item" onclick="toggleDataset(charts['esc-line'],${i})"><div class="sc-dot" style="background:${sc.color}"></div><b>${sc.label}</b><span style="margin-left:4px;color:var(--txt3)">Prom: ${fA(avg)}</span></div>`;
+  }).join('');
+  // Bar
+  const avgData=SCENARIOS.map(sc=>{const v=D.scenarios[sc.label]||[];return v.reduce((a,b)=>a+b,0)/v.length});
+  charts['esc-bar']=new Chart(document.getElementById('ch-esc-bar'),{type:'bar',data:{labels:SCENARIOS.map(s=>s.label),datasets:[{label:'Saldo Prom Semanal',data:avgData,backgroundColor:SCENARIOS.map(s=>s.color),borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},datalabels:{display:false},tooltip:{callbacks:{label:c=>fA(c.raw)}}},scales:{y:{ticks:{callback:v=>fA(v)}}}}});
+  // Table
+  const base=D.scenarios['Base']||[];const baseFinal=base[base.length-1]||0;
+  let tH=`<table><thead><tr><th>Escenario</th><th class="r">Incremento</th><th class="r">Ingreso Sem. Prom.</th><th class="r">Adicional vs Base</th><th class="r">Saldo Final</th><th class="r">Diferencia vs Base</th></tr></thead><tbody>`;
+  const baseIng=D.ingresoVentas.reduce((a,b)=>a+b,0)/D.numWeeks;
+  SCENARIOS.forEach(sc=>{
+    const vals=D.scenarios[sc.label]||[];const fin=vals[vals.length-1]||0;
+    const ingProm=baseIng*(1+sc.pct);
+    tH+=`<tr><td><span class="cat-dot" style="background:${sc.color}"></span><b>${sc.label}</b></td><td class="r">${(sc.pct*100).toFixed(0)}%</td><td class="r">${fA(ingProm)}</td><td class="r">${sc.pct>0?fA(ingProm-baseIng):'—'}</td><td class="r ${fin<0?'neg':'pos'}">${fA(fin)}</td><td class="r ${fin-baseFinal>=0?'pos':'neg'}">${sc.pct>0?fA(fin-baseFinal):'—'}</td></tr>`;
+  });
+  tH+=`</tbody></table>`;
+  document.getElementById('tbl-esc').innerHTML=tH;
+}
+function renderTab3(){renderTab4_3()}
+
+function toggleDataset(chart,idx){
+  const meta=chart.getDatasetMeta(idx);meta.hidden=!meta.hidden;chart.update();
+}
+
+// ── TAB 4: PROYECCIÓN EXTENDIDA ───────────────────────────
+function renderTab4(){
+  const mDates=D.modeloDates||D.dates;
+  const mVals=D.modeloVals||[];
+  // Modelo
+  charts['modelo']=new Chart(document.getElementById('ch-modelo'),{type:'line',data:{labels:mDates.map(d=>{const dt=new Date(d+'T00:00:00');return dt.toLocaleDateString('es-AR',{day:'2-digit',month:'short'})}),datasets:[{label:'Modelo Matemático',data:mVals,borderColor:'#7c3aed',backgroundColor:'rgba(124,58,237,.08)',fill:true,tension:.4,pointRadius:2,borderWidth:2}]},options:chartOpts({y:{ticks:{callback:v=>fA(v)}}})});
+  // Real vs Modelo
+  const lbls=D.dates.map((_,i)=>fW(i,D.dates));
+  charts['real-vs-modelo']=new Chart(document.getElementById('ch-real-vs-modelo'),{type:'line',data:{labels:lbls,datasets:[
+    {label:'Real (Saldo Post-Pagos)',data:D.saldoPostPagos,borderColor:'#2563eb',backgroundColor:'transparent',tension:.3,pointRadius:3,borderWidth:2},
+    {label:'Modelo Matemático',data:mVals.slice(0,D.numWeeks),borderColor:'#7c3aed',backgroundColor:'transparent',tension:.4,pointRadius:2,borderWidth:2,borderDash:[6,3]},
+  ]},options:chartOpts({y:{ticks:{callback:v=>fA(v)}}})});
+  // Modelo vs Escenarios
+  const mDatasets=[{label:'Modelo',data:mVals,borderColor:'#0f172a',backgroundColor:'transparent',tension:.4,pointRadius:1,borderWidth:2.5}];
+  SCENARIOS.forEach(sc=>mDatasets.push({label:sc.label,data:D.scenarios[sc.label]||[],borderColor:sc.color,backgroundColor:'transparent',tension:.35,pointRadius:1,borderWidth:1.5,borderDash:[4,2]}));
+  mDatasets.push({label:'Break-Even',data:new Array(mVals.length).fill(0),borderColor:'#94a3b8',borderDash:[8,4],pointRadius:0,borderWidth:1});
+  charts['modelo-esc']=new Chart(document.getElementById('ch-modelo-esc'),{type:'line',data:{labels:D.dates.map((_,i)=>fW(i,D.dates)),datasets:mDatasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{font:{size:10},boxWidth:10}}},scales:{y:{ticks:{callback:v=>fA(v)}}}}});
+}
+
+// ── TAB 5: EGRESOS ────────────────────────────────────────
+function renderTab5(){
+  const cats=Object.keys(D.catTotals).filter(k=>D.catTotals[k]>0).sort((a,b)=>D.catTotals[b]-D.catTotals[a]);
+  const avgs=cats.map(k=>(D.catTotals[k]||0)/D.numWeeks);
+  charts['eg-bar']=new Chart(document.getElementById('ch-eg-bar'),{type:'bar',data:{labels:cats,datasets:[{label:'Promedio Semanal',data:avgs,backgroundColor:cats.map((_,i)=>EXPENSE_COLORS[i%EXPENSE_COLORS.length]),borderRadius:4}]},options:{...chartOpts({y:{ticks:{callback:v=>fA(v)}}}),indexAxis:'y'}});
+  const total=Object.values(D.catTotals).reduce((a,b)=>a+b,0);
+  const maxv=Math.max(...cats.map(k=>D.catTotals[k]),1);
+  let h=`<table><thead><tr><th>Categoría</th><th class="r">Total ARS</th><th class="r">Promedio Semanal</th><th class="r">% Total</th><th>Distribución</th></tr></thead><tbody>`;
+  cats.forEach((k,i)=>{const v=D.catTotals[k];h+=`<tr><td><span class="cat-dot" style="background:${EXPENSE_COLORS[i%EXPENSE_COLORS.length]}"></span>${k}</td><td class="r">${fA(v)}</td><td class="r">${fA(v/D.numWeeks)}</td><td class="r">${(v/total*100).toFixed(1)}%</td><td><div class="dist-bar"><div class="dist-fill" style="width:${Math.round(v/maxv*100)}%;background:${EXPENSE_COLORS[i%EXPENSE_COLORS.length]}"></div></div></td></tr>`});
+  h+=`</tbody><tfoot><tr><td><b>TOTAL</b></td><td class="r">${fA(total)}</td><td class="r">${fA(total/D.numWeeks)}</td><td class="r">100%</td><td></td></tr></tfoot></table>`;
+  document.getElementById('tbl-egresos').innerHTML=h;
+}
+
+// ── CHART OPTIONS HELPER ─────────────────────────────────
+function chartOpts(extra={}){
+  return{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{font:{size:11},boxWidth:12}},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>`${c.dataset.label}: ${fA(c.raw)}`}}},scales:{x:{grid:{display:false},...(extra.x||{})},y:{grid:{color:'#f1f5f9'},...(extra.y||{})}}};
+}
+
+// ── TAB SWITCHING ─────────────────────────────────────────
+function showTab(n,btn){
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById(`tab-${n}`).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── FILE PROCESSING ───────────────────────────────────────
+function processFile(ab){
+  try{
+    setStatus('amber','Procesando...');
+    const wb=XLSX.read(ab,{type:'array',cellDates:true});
+    const nd=parseWorkbook(wb);
+    if(!nd){setStatus('red','Error al parsear');return}
+    D=nd;computeScenarios(D);render();
+    setStatus('green',`Datos cargados · ${D.numWeeks} semanas · ${new Date().toLocaleTimeString('es-AR')}`);
+  }catch(e){setStatus('red','Error: '+e.message);console.error(e)}
+}
+function setStatus(color,txt){
+  const dot=document.getElementById('status-dot');const stxt=document.getElementById('status-txt');
+  dot.className='dot'+(color==='amber'?' amber':color==='red'?' red':'');stxt.textContent=txt;
+}
+
+// ── DRAG & DROP ───────────────────────────────────────────
+const overlay=document.getElementById('drag-overlay');
+document.addEventListener('dragover',e=>{e.preventDefault();overlay.classList.add('show')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)overlay.classList.remove('show')});
+document.addEventListener('drop',e=>{e.preventDefault();overlay.classList.remove('show');const f=e.dataTransfer.files[0];if(f&&f.name.endsWith('.xlsx')){const r=new FileReader();r.onload=ev=>processFile(ev.target.result);r.readAsArrayBuffer(f)}});
+document.getElementById('file-input').onchange=function(){const f=this.files[0];if(f){const r=new FileReader();r.onload=ev=>processFile(ev.target.result);r.readAsArrayBuffer(f)}};
+
+// ── STARTUP WITH EMBEDDED DATA ────────────────────────────
+(function(){
+  const ED={"dates":["2026-05-11","2026-05-18","2026-05-25","2026-06-01","2026-06-08","2026-06-15","2026-06-22","2026-06-29","2026-07-06","2026-07-13","2026-07-20","2026-07-27","2026-08-03","2026-08-10","2026-08-17","2026-08-24","2026-08-31","2026-09-07","2026-09-14","2026-09-21","2026-09-28","2026-10-05","2026-10-12","2026-10-19","2026-10-26"],"numWeeks":25,"saldoInicio":[-2436551.37,-3279301.08,-5645052.69,-6771142.58,-9023322.36,-10087461.36,-10936972.11,-11873301.99,-13895855.14,-14544488.16,-15452779.2,-16394180.78,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03],"saldoFin":[-3279301.08,-5645052.69,-6771142.58,-9023322.36,-10087461.36,-10936972.11,-11873301.99,-13895855.14,-14544488.16,-15452779.2,-16394180.78,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03,-16831771.03],"saldoRemanente":[-2436551.37,-7226393.92,-6676620.54,-5763194.69,-6884997.41,-10942338.74,-12060550.59,-12089578.06,-12783321.63,-14869297.76,-15720805.04,-13230530.77,-14018852.94,-14482335.08,-15320083.23,-12554620.56,-9330591.64,-7248459.8,-9507703.43,-7472931.9,-4342604.54,-1666771.13,-1669773.1,-2962095.05,-482223.68],"ingresoVentas":[1922619.22,3662131.84,3295918.66,3662131.84,3662131.84,3295918.66,3479025.25,3662131.84,3295918.66,3662131.84,3662131.84,3662131.84,3662131.84,3662131.84,3295918.66,3662131.84,3662131.84,3662131.84,3662131.84,3662131.84,3662131.84,3662131.84,3295918.66,3662131.84,3662131.84],"cajaMedia":[640873.07,610355.31,549319.78,610355.31,610355.31,549319.78,579837.54,610355.31,549319.78,610355.31,610355.31,610355.31,610355.31,610355.31,549319.78,610355.31,610355.31,610355.31,610355.31,610355.31,610355.31,610355.31,549319.78,610355.31,610355.31],"supervielle":[987656.76,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27,1279314.27],"icbc":[-5048716.8,-7706125.92,-8832215.81,-11084395.59,-12148534.59,-12998045.34,-13934375.22,-15956928.37,-16605561.39,-17513852.43,-18455254.01,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26,-18892844.26],"bapro":[781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96,781758.96],"saldoPostPagos":[-7226393.92,-6676620.54,-5763194.69,-6884997.41,-10942338.74,-12060550.59,-12089578.06,-12783321.63,-14869297.76,-15720805.04,-13230530.77,-14018852.94,-14482335.08,-15320083.23,-12554620.56,-9330591.64,-7248459.8,-9507703.43,-7472931.9,-4342604.54,-1666771.13,-1669773.1,-2962095.05,-482223.68,2643609.72],"bancosVenc":[842749.71,2365751.61,1126089.89,2252179.78,1064139.0,849510.75,936329.88,2022553.15,648633.02,908291.04,941401.58,437590.25,0,0,0,0,0,0,0,0,0,0,0,0,0],"pagosEfectivo":[4390478.02,516150.86,902072.76,1420843.58,1396270.18,3334163.77,2217392.68,953322.26,1833752.87,781114.67,0,3658533.6,1014702.78,1133281.75,0,83772.76,0,1794469.32,372533.91,0,83772.76,996536.12,1171794.61,0,83772.76],"totalEgresos":[9959461.77,3112358.46,2382492.81,4783934.56,7719473.17,4414130.51,3508052.72,4355875.41,5381894.78,4513639.13,1171857.57,4450454.01,4125613.98,4499879.99,530455.99,438102.92,1580000.0,5921375.47,1627360.31,531804.48,986298.44,3665133.81,4588240.6,1182260.47,536298.44],"catTotals":{"Alquiler Gaona":8000000.0,"AFIP IVA":900000.0,"AFIP Autónomos":1093040.96,"Seg. Fed. Patronal":887060.0,"Sistema Gestión":564102.0,"Contaduría":390000.0,"ARCA Plan Pagos":302735.94,"Teléfono Fijo":367593.78,"Móviles":310826.88,"Electricidad":735154.08,"Medicus":2930814.45,"Sueldos y Salarios":8720000.0,"Cargas Sociales":600000.0,"Seguro Vehículos":1303977.6,"Seg. & Higiene":4350000.0,"IIBB":1650000.0,"Préstamo BAPRO":9580479.44,"Gastos Bancarios":746712.99},"expenses":{"Alquiler Gaona":[1200000,0,0,0,1200000,0,0,0,1400000,0,0,0,1400000,0,0,0,0,1400000,0,0,0,1400000,0,0,0],"AFIP IVA":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,300000,0,0,0,0,300000,0,0,0,300000,0],"AFIP Autónomos":[751465.66,0,0,0,68315.06,0,0,0,68315.06,0,0,0,0,68315.06,0,0,0,68315.06,0,0,0,68315.06,0,0,0],"Seg. Fed. Patronal":[0,0,0,0,177412,0,0,0,0,177412,0,0,0,177412,0,0,0,0,177412,0,0,0,177412,0,0],"Sistema Gestión":[94017,0,0,0,94017,0,0,0,94017,0,0,0,0,94017,0,0,0,94017,0,0,0,94017,0,0,0],"Contaduría":[65000,0,0,0,65000,0,0,0,65000,0,0,0,0,65000,0,0,0,65000,0,0,0,65000,0,0,0],"ARCA Plan Pagos":[0,50455.99,0,0,0,50455.99,0,0,0,0,50455.99,0,0,0,50455.99,0,0,0,50455.99,0,0,0,0,50455.99,0],"Teléfono Fijo":[61265.63,0,0,0,61265.63,0,0,0,61265.63,0,0,0,0,61265.63,0,0,0,61265.63,0,0,0,61265.63,0,0,0],"Móviles":[0,0,51804.48,0,0,0,51804.48,0,0,0,0,51804.48,0,0,0,51804.48,0,0,0,51804.48,0,0,0,51804.48,0],"Electricidad":[0,0,122525.68,0,0,0,122525.68,0,0,0,0,122525.68,0,0,0,122525.68,0,0,0,0,122525.68,0,0,0,122525.68],"Medicus":[0,0,0,0,586162.89,0,0,0,0,586162.89,0,0,0,586162.89,0,0,0,0,586162.89,0,0,0,586162.89,0,0],"Sueldos y Salarios":[0,180000,180000,980000,180000,180000,180000,1380000,180000,180000,180000,180000,980000,180000,180000,180000,980000,180000,180000,180000,180000,980000,180000,180000,180000],"Cargas Sociales":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,300000,0,0,0,0,300000,0,0],"Seguro Vehículos":[0,0,0,0,260795.52,0,0,0,0,260795.52,0,0,0,260795.52,0,0,0,0,260795.52,0,0,0,260795.52,0,0],"Seg. & Higiene":[600000,0,0,0,600000,0,0,0,600000,0,0,0,600000,0,0,0,600000,0,0,0,600000,0,0,600000,150000],"IIBB":[150000,0,0,0,300000,0,0,0,300000,0,0,0,0,300000,0,0,0,300000,0,0,0,0,300000,0,0],"Préstamo BAPRO":[1712328.76,0,0,0,1666095.89,0,0,0,0,1619863.01,0,0,0,1573630.14,0,0,0,1527397.26,0,0,0,0,1481164.38,0,0],"Gastos Bancarios":[92156.99,0,0,130911.2,0,0,0,0,130911.2,0,0,0,130911.2,0,0,0,0,130911.2,0,0,0,0,130911.2,0,0]},"modeloDates":["2026-05-11","2026-05-18","2026-05-25","2026-06-01","2026-06-08","2026-06-15","2026-06-22","2026-06-29","2026-07-06","2026-07-13","2026-07-20","2026-07-27","2026-08-03","2026-08-10","2026-08-17","2026-08-24","2026-08-31","2026-09-07","2026-09-14","2026-09-21","2026-09-28","2026-10-05","2026-10-12","2026-10-19","2026-10-26"],"modeloVals":[-5282468.35,-6872388.28,-8291710.55,-9540435.16,-10618562.11,-11526091.4,-12263023.02,-12829356.98,-13225093.28,-13450231.91,-13504772.89,-13388716.2,-13102061.84,-12644809.83,-12016960.15,-11218512.82,-10249467.81,-9109825.15,-7799584.82,-6318746.84,-4667311.18,-2845277.87,-852646.9,1310581.74,3644408.04],"icbcItems":[{"amount":465538.42,"desc":"05/05 EIC10475469","creditor":"NARDONE, DAV"},{"amount":2191870.7,"desc":"13/05 EIC10475485","creditor":"LLAVANERES"},{"amount":626548.75,"desc":"23/05 IC1316","creditor":"ROLANPLAST"},{"amount":499541.14,"desc":"30/05 EIC10475476","creditor":"NARDONE, DAV"},{"amount":437590.25,"desc":"06/06 IC1320","creditor":"ROLANPLAST"},{"amount":849510.75,"desc":"13/06 EIC10475489","creditor":"EMBAL GROUP"},{"amount":648633.02,"desc":"18/06 EIC10475480","creditor":"NARDONE, DAV"},{"amount":648633.02,"desc":"27/06 EIC10475482","creditor":"NARDONE, DAV"},{"amount":648633.02,"desc":"30/06 EIC10475483","creditor":"NARDONE, DAV"},{"amount":437590.25,"desc":"11/07 IC1322","creditor":"ROLANPLAST"},{"amount":470700.79,"desc":"18/07 EIC10475488","creditor":"NARDONE, DAV"},{"amount":437590.25,"desc":"25/07 IC1323","creditor":"ROLANPLAST"},{"amount":437413.84,"desc":"25/04 EIC10475479","creditor":"NINNI, DAMIAN"},{"amount":465538.42,"desc":"09/05 EIC10475470","creditor":"NARDONE, DAV"},{"amount":499541.14,"desc":"20/05 EIC10475474","creditor":"NARDONE, DAV"},{"amount":626548.75,"desc":"30/05 IC1318","creditor":"ROLANPLAST"},{"amount":626548.75,"desc":"03/06 IC1319","creditor":"ROLANPLAST"},{"amount":287696.86,"desc":"17/06 IC1324","creditor":"DESC.OESTE"},{"amount":287696.86,"desc":"26/06 IC1325","creditor":"DESC.OESTE"},{"amount":470700.79,"desc":"07/07 EIC10475486","creditor":"NARDONE, DAV"},{"amount":470700.79,"desc":"14/07 EIC10475487","creditor":"NARDONE, DAV"},{"amount":437413.83,"desc":"18/04 EIC10475478","creditor":"NINNI, DAMIAN"},{"amount":499541.14,"desc":"27/05 EIC10475475","creditor":"NARDONE, DAV"},{"amount":437590.25,"desc":"26/06 IC1321","creditor":"ROLANPLAST"},{"amount":626548.75,"desc":"26/05 IC1317","creditor":"ROLANPLAST"},{"amount":648633.02,"desc":"23/06 EIC10475481","creditor":"NARDONE, DAV"}],"baproItems":[],"icbcWeekly":[1340366.09,2657409.12,1126089.89,2252179.78,1064139,849510.75,936329.88,2022553.15,648633.02,908291.04,941401.58,437590.25,0,0,0,0,0,0,0,0,0,0,0,0,0],"baproWeekly":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"ppItems":[{"amount":1613566.77,"desc":"12/05 VISA ICBC","bank":"ICBC","weekIdx":0},{"amount":224750.6,"desc":"11/05 ARTEPLAST","bank":"IN11/03 F11/03","weekIdx":1},{"amount":818300,"desc":"23/05 CORRUGADO","bank":"IN22/4 F22/4","weekIdx":2},{"amount":102524.24,"desc":"1/6 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":3},{"amount":299717.17,"desc":"09/03 VISA ICBC","bank":"ICBC","weekIdx":4},{"amount":1695522.27,"desc":"13/06 SAIZ CAPUTO","bank":"IN14/04 F14/04","weekIdx":5},{"amount":133619.92,"desc":"20/06 SAIZ CAPUTO","bank":"IN17/04 F16/04","weekIdx":6},{"amount":66413.99,"desc":"2/7 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":8},{"amount":38921.65,"desc":"14/07 VISA ICBC","bank":"ICBC","weekIdx":9},{"amount":3574760.84,"desc":"25/07 NARDONE","bank":"IN23/04 FXX","weekIdx":11},{"amount":23884.99,"desc":"3/8 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":12},{"amount":38921.65,"desc":"11/08 VISA ICBC","bank":"ICBC","weekIdx":13},{"amount":23884.99,"desc":"1/9 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":17},{"amount":38921.65,"desc":"08/09 VISA ICBC","bank":"ICBC","weekIdx":18},{"amount":5718.33,"desc":"5/10 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":21},{"amount":38921.65,"desc":"13/10 VISA ICBC","bank":"ICBC","weekIdx":22},{"amount":447860,"desc":"12/05 USD ICBC VISA","bank":"ICBC","weekIdx":0},{"amount":7000,"desc":"1/6 USD JM VIS","bank":"SUPERVIELLE","weekIdx":3},{"amount":38850,"desc":"09/03 USD ICBC VISA","bank":"ICBC","weekIdx":4},{"amount":1217210.98,"desc":"09/05 SAIZ CAPUTO","bank":"IN03/03 F02/03","weekIdx":0},{"amount":135756.44,"desc":"4/5 ARS JM VIS","bank":"SUPERVIELLE","weekIdx":0},{"amount":45761.55,"desc":"1/6 ARS JM MC","bank":"SUPERVIELLE","weekIdx":3},{"amount":37555.55,"desc":"2/7 ARS JM MC","bank":"SUPERVIELLE","weekIdx":8},{"amount":28336,"desc":"4/5 USD JM VIS","bank":"SUPERVIELLE","weekIdx":0},{"amount":176743.39,"desc":"1/6 ARS BQ MC","bank":"SUPERVIELLE","weekIdx":3},{"amount":83495.53,"desc":"2/7 ARS BQ MC","bank":"SUPERVIELLE","weekIdx":8},{"amount":37495.53,"desc":"3/8 ARS BQ MC","bank":"SUPERVIELLE","weekIdx":12},{"amount":37495.53,"desc":"1/9 ARS BQ MC","bank":"SUPERVIELLE","weekIdx":17},{"amount":37495.53,"desc":"5/10 ARS BQ MC","bank":"SUPERVIELLE","weekIdx":21},{"amount":160976.55,"desc":"4/5 ARS JM MC","bank":"SUPERVIELLE","weekIdx":0},{"amount":9655.92,"desc":"4/5 VISA BAPRO","bank":"B PROVINCIA","weekIdx":0},{"amount":99033.31,"desc":"1/6 VISA BAPRO","bank":"B PROVINCIA","weekIdx":3},{"amount":108304,"desc":"1/6 US MAS JM","bank":"B PROVINCIA","weekIdx":3},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":0},{"amount":291400.26,"desc":"10/05 EXPENSAS","bank":"INMO FUENTES","weekIdx":1},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":2},{"amount":865000,"desc":"ALQUILER","bank":"INMO FUENTES","weekIdx":3},{"amount":291400.26,"desc":"10/06 EXPENSAS","bank":"INMO FUENTES","weekIdx":4},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":6},{"amount":936845.17,"desc":"ALQUILER","bank":"INMO FUENTES","weekIdx":7},{"amount":291400.26,"desc":"10/07 EXPENSAS","bank":"INMO FUENTES","weekIdx":8},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":11},{"amount":936845.17,"desc":"ALQUILER","bank":"INMO FUENTES","weekIdx":12},{"amount":291400.26,"desc":"10/06 EXPENSAS","bank":"INMO FUENTES","weekIdx":13},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":15},{"amount":936845.17,"desc":"ALQUILER","bank":"INMO FUENTES","weekIdx":17},{"amount":291400.26,"desc":"10/06 EXPENSAS","bank":"INMO FUENTES","weekIdx":18},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":20},{"amount":936845.17,"desc":"ALQUILER","bank":"INMO FUENTES","weekIdx":21},{"amount":291400.26,"desc":"10/06 EXPENSAS","bank":"INMO FUENTES","weekIdx":22},{"amount":71776.49,"desc":"EDENOR","bank":"ELECTRICIDAD","weekIdx":24},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/05","weekIdx":0},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":2},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/06","weekIdx":3},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":4},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":6},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/07","weekIdx":7},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":8},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":11},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/08","weekIdx":12},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":13},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":15},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/09","weekIdx":17},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":18},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":20},{"amount":16477.09,"desc":"CABLEVISIÓN","bank":"VTO. 01/10","weekIdx":21},{"amount":42212,"desc":"TSG ANDREA","bank":"MUNI. MORÓN","weekIdx":22},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":24},{"amount":11996.27,"desc":"NATURGY","bank":"GAS","weekIdx":0},{"amount":706430,"desc":"10/05 VALENTINA","bank":"","weekIdx":0},{"amount":724090.75,"desc":"10/06 VALENTINA","bank":"","weekIdx":4},{"amount":742193.02,"desc":"10/07 VALENTINA","bank":"","weekIdx":9},{"amount":760747.84,"desc":"10/08 VALENTINA","bank":"","weekIdx":13},{"amount":779766.54,"desc":"10/09 VALENTINA","bank":"","weekIdx":17},{"amount":799260.7,"desc":"10/10 VALENTINA","bank":"","weekIdx":22},{"amount":1638641.5,"desc":"09/06 LLAVANERAS","bank":"PREVISIÓN","weekIdx":5},{"amount":2000000,"desc":"20/06 ROLANPLAST","bank":"PREVISIÓN","weekIdx":6}]};
+  D=ED;
+  computeScenarios(D);
+  render();
+  setStatus('green','Datos embebidos · '+D.numWeeks+' semanas · Actualizado '+new Date().toLocaleDateString('es-AR'));
+})();
+</script>
+</body>
+</html>
